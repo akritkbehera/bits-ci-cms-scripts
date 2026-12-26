@@ -1,0 +1,134 @@
+<?xml version='1.0' encoding='utf-8'?>
+<project>
+  <actions />
+  <description>Experimental BITS-backed CMSSW IB QA. Installs the exact package hash from S3 and runs upstream cms-bot QA in /bits. Results are archived locally, not published to the production IB page.</description>
+  <keepDependencies>false</keepDependencies>
+  <properties>
+    <jp.ikedam.jenkins.plugins.groovy__label__assignment.GroovyLabelAssignmentProperty plugin="groovy-label-assignment">
+      <secureGroovyScript plugin="script-security">
+        <script>def ARCHS = ARCHITECTURE.split("_"); return "el9 &amp;&amp; user-cmsbld &amp;&amp; !profiling &amp;&amp; " + ARCHS[1]</script>
+        <sandbox>true</sandbox>
+      </secureGroovyScript>
+    </jp.ikedam.jenkins.plugins.groovy__label__assignment.GroovyLabelAssignmentProperty>
+    <hudson.model.ParametersDefinitionProperty>
+      <parameterDefinitions>
+        <hudson.model.StringParameterDefinition>
+          <name>PACKAGE</name>
+          <description>BITS package name</description>
+          <defaultValue>CMSSW_20_1_X</defaultValue>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>ARCHITECTURE</name>
+          <description>SCRAM target architecture</description>
+          <defaultValue>el9_amd64_gcc14</defaultValue>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>PACKAGE_HASH</name>
+          <description>Exact 40-character BITS package hash (required)</description>
+          <defaultValue />
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>STORE_BUCKET</name>
+          <description>CERN S3 bucket containing the package closure</description>
+          <defaultValue>bitsrep</defaultValue>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>JOBS</name>
+          <description>Parallel package installation jobs</description>
+          <defaultValue>16</defaultValue>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>QA_TESTS</name>
+          <description>Comma-separated runTests.py --only categories; empty means all</description>
+          <defaultValue>unit</defaultValue>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>CMS_BOT_REF</name>
+          <description>cms-bot commit, branch or tag</description>
+          <defaultValue>03bb4ba33d881a0263ca4a4fc9b71419bb908f9f</defaultValue>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>BITS_CI_BRANCH</name>
+          <description>Branch of bits-ci-cms-scripts to check out</description>
+          <defaultValue>main</defaultValue>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>CMSDIST_HASH</name>
+          <description>Optional cmsdist git ref</description>
+          <defaultValue />
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>TEST_FLAVOR</name>
+          <description>Existing CMS QA flavor; GPU jobs also require appropriate node labels</description>
+          <defaultValue />
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>SKIP_UNITTESTS</name>
+          <description>Unit tests to skip, space separated</description>
+          <defaultValue />
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+      </parameterDefinitions>
+    </hudson.model.ParametersDefinitionProperty>
+  </properties>
+  <scm class="hudson.scm.NullSCM" />
+  <canRoam>true</canRoam>
+  <disabled>false</disabled>
+  <blockBuildWhenDownstreamBuilding>false</blockBuildWhenDownstreamBuilding>
+  <blockBuildWhenUpstreamBuilding>false</blockBuildWhenUpstreamBuilding>
+  <triggers />
+  <concurrentBuild>false</concurrentBuild>
+  <builders>
+    <hudson.tasks.Shell>
+      <command>#!/bin/bash
+set -e -o pipefail
+cd "$WORKSPACE"
+git clone --depth 1 --branch "$BITS_CI_BRANCH" https://github.com/akritkbehera/bits-ci-cms-scripts.git bits-ci-cms-scripts
+bash "$WORKSPACE/bits-ci-cms-scripts/jenkins/run-bits-qa.sh"
+</command>
+    </hudson.tasks.Shell>
+  </builders>
+  <publishers>
+    <hudson.tasks.ArtifactArchiver>
+      <artifacts>qa-metadata.properties,run.sh,CMSSW_*/unitTests*.log,CMSSW_*/unitTestResults.pkl,CMSSW_*/unitTestLogs.zip,CMSSW_*/chk*.log,CMSSW_*/dupDict*.log,CMSSW_*/testLogs/**,CMSSW_*/logs/**,CMSSW_*/codeRules/**,CMSSW_*/ReleaseProducts.list,CMSSW_*/dirSizeInfo.pkl,CMSSW_*/treeInfo-IBsrc.json,CMSSW_*/das_query/**,CMSSW_*/libchk.pkl,.bits-installed/**/*.relocate.log</artifacts>
+      <allowEmptyArchive>true</allowEmptyArchive>
+      <onlyIfSuccessful>false</onlyIfSuccessful>
+      <fingerprint>false</fingerprint>
+      <defaultExcludes>true</defaultExcludes>
+      <caseSensitive>true</caseSensitive>
+      <followSymlinks>false</followSymlinks>
+    </hudson.tasks.ArtifactArchiver>
+  </publishers>
+  <buildWrappers>
+    <hudson.plugins.ws__cleanup.PreBuildCleanup plugin="ws-cleanup">
+      <patterns class="empty-list" />
+      <deleteDirs>true</deleteDirs>
+      <cleanupParameter />
+      <externalDelete />
+      <disableDeferredWipeout>true</disableDeferredWipeout>
+    </hudson.plugins.ws__cleanup.PreBuildCleanup>
+    <org.jenkinsci.plugins.credentialsbinding.impl.SecretBuildWrapper plugin="credentials-binding">
+      <bindings>
+        <org.jenkinsci.plugins.credentialsbinding.impl.StringBinding>
+          <credentialsId>aws-access-key-id</credentialsId>
+          <variable>AWS_ACCESS_KEY_ID</variable>
+        </org.jenkinsci.plugins.credentialsbinding.impl.StringBinding>
+        <org.jenkinsci.plugins.credentialsbinding.impl.StringBinding>
+          <credentialsId>aws-secret-access-key</credentialsId>
+          <variable>AWS_SECRET_ACCESS_KEY</variable>
+        </org.jenkinsci.plugins.credentialsbinding.impl.StringBinding>
+      </bindings>
+    </org.jenkinsci.plugins.credentialsbinding.impl.SecretBuildWrapper>
+    <hudson.plugins.timestamper.TimestamperBuildWrapper plugin="timestamper" />
+  </buildWrappers>
+</project>
