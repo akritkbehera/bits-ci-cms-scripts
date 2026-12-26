@@ -14,7 +14,6 @@ set -e -o pipefail
 export STORE_BUCKET="${STORE_BUCKET:-bitsrep}"
 export JOBS="${JOBS:-16}"
 export QA_TESTS="${QA_TESTS-unit}"
-export CMS_BOT_REF="${CMS_BOT_REF:-03bb4ba33d881a0263ca4a4fc9b71419bb908f9f}"
 export TEST_FLAVOR="${TEST_FLAVOR:-}"
 [[ "$STORE_BUCKET" =~ ^[a-z0-9][a-z0-9.-]*$ ]]
 [[ "$JOBS" =~ ^[1-9][0-9]*$ ]]
@@ -22,23 +21,13 @@ export TEST_FLAVOR="${TEST_FLAVOR:-}"
 
 if [[ "${1:-}" != --inside ]]; then
   cd "$WORKSPACE"
-  # The job uses a fresh workspace for every run. Fetch the complete bot tree:
-  # runTests.py imports other modules and invokes sibling scripts.
-  git init cms-bot
-  git -C cms-bot remote add origin https://github.com/cms-sw/cms-bot.git
-  git -C cms-bot fetch --depth 1 origin "$CMS_BOT_REF"
-  git -C cms-bot checkout --detach FETCH_HEAD
-  export DOCKER_IMG=cmssw USE_SINGULARITY=true CMSCI_RUN_ON_HOST=false
-  export EXTRA_MOUNTS="${EXTRA_MOUNTS:+$EXTRA_MOUNTS,}$(realpath "$WORKSPACE"):/bits"
-  # Preserve the stock launcher (grid mounts, proxy, GPU and container settings).
-  exec "$WORKSPACE/cms-bot/docker_launcher.sh" \
-    /bin/bash /bits/bits-ci-cms-scripts/jenkins/run-bits-qa.sh --inside
+  # Use a private workspace and home; no cms-bot checkout or credential renewal.
+  exec /bin/bash "$WORKSPACE/bits-ci-cms-scripts/jenkins/qa-container.sh"
 fi
 
 export WORKSPACE=/bits WORKDIR=/bits
 cd "$WORKSPACE"
 export SCRAM_ARCH="$ARCHITECTURE" CMS_SW_INSTALL_DIR=/bits
-export CMS_BOT_DIR=/bits/cms-bot
 export IB_TEST_TYPE="${IB_TEST_TYPE:-$TEST_FLAVOR}"
 
 # Python's S3 metadata requests use botocore; make uses curl for downloads.
@@ -64,6 +53,8 @@ make -C /bits -j "$JOBS" SHELL=/bin/bash install
 
 # QA does not need S3 credentials after provisioning.
 unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_SHARED_CREDENTIALS_FILE
+unset APPTAINERENV_AWS_ACCESS_KEY_ID APPTAINERENV_AWS_SECRET_ACCESS_KEY APPTAINERENV_AWS_SESSION_TOKEN
+unset SINGULARITYENV_AWS_ACCESS_KEY_ID SINGULARITYENV_AWS_SECRET_ACCESS_KEY SINGULARITYENV_AWS_SESSION_TOKEN
 
 root="/bits/$ARCHITECTURE/cms/$PACKAGE"
 test -f /bits/cmsset_default.sh
@@ -109,28 +100,30 @@ esac
 case "$ARCHITECTURE" in
   *_ppc64le_*|*_aarch64_*) PRE_TEST_TIMEOUT=5400 ;;
 esac
-# The generator expands WORKSPACE at generation time, so generate inside /bits.
-bash /bits/cms-bot/run-ib-testbase.sh > /bits/run.sh
-{
-  printf '\n'
-  cat <<'QA'
-# Verify that SCRAM did not accidentally select a CVMFS release.
+# Source only the BITS-provisioned SCRAM setup, then create a fresh QA area.
+export QA_ARTIFACT_DIR=/bits/qa-artifacts
+mkdir -p "$QA_ARTIFACT_DIR"
+cp /bits/qa-metadata.properties "$QA_ARTIFACT_DIR/"
+export PYTHONUNBUFFERED=1 LC_ALL=C
+source /bits/cmsset_default.sh
+export SCRAM_ARCH="$ARCHITECTURE"
+scram -a "$SCRAM_ARCH" project "$RELEASE_FORMAT"
+cd "/bits/$RELEASE_FORMAT"
+# The upstream QA setup avoids rebuilding linked external packages.
+if [[ -f config/SCRAM/linkexternal.py ]]; then
+  test "$(realpath config/SCRAM)" = "$PWD/config/SCRAM"
+  sed -i -e 's|%s build|echo %s build|' config/SCRAM/linkexternal.py
+fi
+eval "$(scram runtime -sh)"
 test "$(realpath "$CMSSW_RELEASE_BASE")" = "$(realpath "$EXPECTED_RELEASE_BASE")"
 test "$(realpath "$CMSSW_BASE")" = "/bits/$RELEASE_FORMAT"
 export CMS_PATH=/bits
+# CMS site conditions may still require read-only CVMFS.
+export SITECONFIG_PATH="/cvmfs/cms-ib.cern.ch/SITECONF/${CMS_SITE_OVERRIDE:-local}"
 cp -r /bits/CMSDIST "$CMSSW_BASE/"
-QA
-  printf 'export SCRAM_TEST_RUNNER_PREFIX=%q\n' "timeout $PRE_TEST_TIMEOUT"
-  printf 'timeout %s python3 /bits/bits-ci-cms-scripts/jenkins/run-local-qa.py' "$TIMEOUT_ALL"
-  if [[ -n "$QA_TESTS" ]]; then printf ' --only %q' "$QA_TESTS"; fi
-  printf '\n'
-} >> /bits/run.sh
-bash -e /bits/run.sh
-# The upstream runner may return success even when no actual tests ran.
-if [[ ",$QA_TESTS," == *,unit,* || ",$QA_TESTS," == *,gpu_unit,* || ",$QA_TESTS," == *,rocm_unit,* || -z "$QA_TESTS" ]]; then
-  test -s "/bits/$RELEASE_FORMAT/unitTests1.log"
-  find "/bits/$RELEASE_FORMAT/tmp/$ARCHITECTURE/src" -name testing.log -type f -print -quit | grep -q . || {
-    echo 'No per-test testing.log files found; QA did not demonstrate actual unit-test execution.' >&2
-    exit 1
-  }
-fi
+export SCRAM_TEST_RUNNER_PREFIX="timeout $PRE_TEST_TIMEOUT"
+args=()
+if [[ -n "$QA_TESTS" ]]; then args=(--only "$QA_TESTS"); fi
+# Archive logs on success and failure; never call an upload command here.
+timeout "$TIMEOUT_ALL" python3 /bits/bits-ci-cms-scripts/jenkins/qa/runTests.py "${args[@]}" \
+  2>&1 | tee "$QA_ARTIFACT_DIR/qa-run.log"

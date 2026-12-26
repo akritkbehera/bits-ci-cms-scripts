@@ -1,16 +1,9 @@
 #!/usr/bin/env python3
-"""Run upstream cms-bot QA without publishing to production IB log paths."""
-import os
+"""Compatibility entrypoint for the repository-local QA runner."""
+import runpy
+from pathlib import Path
 import sys
 
-sys.path.insert(0, os.environ['CMS_BOT_DIR'])
-import logUpdater
-import runTests
-
-# runTests.py calls LogUpdater after each test. Keep its local reports and
-# prevent rsync/ssh from overwriting the standard CVMFS-based IB QA results.
-def keep_local(self, what, logSubDir='', tgtDirIn=None):
-    print('Keeping QA artifact locally:', what)
-
-logUpdater.LogUpdater.copyLogs = keep_local
-runTests.main()
+qa = Path(__file__).resolve().parent / "qa"
+sys.path.insert(0, str(qa))
+runpy.run_path(str(qa / "runTests.py"), run_name="__main__")

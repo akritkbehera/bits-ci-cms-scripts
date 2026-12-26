@@ -6,15 +6,15 @@ job, plus Workspace Cleanup, Groovy Label Assignment, Credentials Binding,
 and Timestamper plugins. Verify the node label before running; the supplied
 configuration targets the standard EL9 CPU build nodes, not GPU nodes.
 
-The job starts with a clean dedicated workspace. It checks out this repository
-and the complete CMS bot tree, uses the stock `docker_launcher.sh` (including
-its grid/proxy setup), and adds a bind mount of the entire workspace at
-`/bits`. Both make-based package installation and QA execute inside that
-container. The runner generates the system-externals Makefile and runs
-make serially before regenerating the Makefile for CMSSW and running make
-with JOBS (default 16). Both install into /bits. The exact hash in the installed release's `.build-hash` is checked,
-and SCRAM creates a separate writable development area under `/bits`.
-There is no SquashFS or OverlayFS requirement.
+The job starts with a clean dedicated workspace. It checks out only this
+repository. The local qa-container.sh selects the native CMSSW image (override
+with QA_IMAGE on the job), binds the workspace at /bits and mounts CVMFS
+read-only. A workspace-private home, tmp and container cache are used; it does
+not renew Kerberos/VOMS credentials or mount the host SSH directory.
+The runner generates the system-externals Makefile and runs make serially,
+then regenerates the Makefile for CMSSW and runs make with JOBS (default 16).
+Both install into /bits. SCRAM creates a separate writable development area
+after verifying the exact package hash. No SquashFS or OverlayFS is needed.
 
 ## First run
 
@@ -47,15 +47,19 @@ different bucket, ensure they are available in the selected store.
 
 ## Results and limitations
 
-The stock `run-ib-testbase.sh` and `runTests.py` perform setup and QA. A small
-Python wrapper disables the upstream LogUpdater's production uploads; Jenkins
-archives the local results instead. This prevents the experimental run from
-overwriting the standard IB QA reports. Do not assume Jenkins success means
-every unit test passed: the upstream runner records failures in its summaries
-and may return zero. Inspect unitTests-summary.log and unitTestLogs.zip.
-The wrapper checks that per-test logs were actually produced for unit tests.
+The QA runner and selected helpers in jenkins/qa/ are adapted from cms-sw/cms-bot
+at 03bb4ba33d881a0263ca4a4fc9b71419bb908f9f. No cms-bot checkout or production LogUpdater
+is used. LocalLogs records the results in qa-artifacts/; the Freestyle
+ArtifactArchiver passes them to the Jenkins instance's configured artifact
+manager (including S3 if configured). The QA job does not upload directly.
+Archive qa-artifacts/** plus CMSSW_*/tmp/*/src/*/*/test/*/testing.log and the
+existing legacy log patterns to retain partial logs on timeout or failures.
+The default unit tests preserve upstream SCRAM preparation and the unittests
+command; test command failures and missing unit logs cause a failed build.
+The other existing QA categories are retained, but not yet validated on a
+CERN agent. Run only one unit test flavor per job.
 
-CMS site configuration and container images may still use CVMFS; only the
-CMSSW installation dependency on CVMFS publication is removed. DQM/DAS
-production reporting and GPU node selection can be added after initial CPU
-validation. Full execution must be verified on a CERN Jenkins agent.
+The initial scope is CPU QA. GPU jobs need matching node labels; grid-backed
+tests, DAS/IB EOS overrides, sanitizer-specific system overrides and RelVal
+workflows need separate explicit setup. CMS site conditions still may use CVMFS.
+The local runner avoids production log publishing but is not a network sandbox.

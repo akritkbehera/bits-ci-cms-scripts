@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <project>
   <actions />
-  <description>Experimental BITS-backed CMSSW IB QA. Installs the exact package hash from S3 and runs upstream cms-bot QA in /bits. Results are archived locally, not published to the production IB page.</description>
+  <description>Experimental BITS-backed CMSSW IB QA. Installs the exact package hash from S3 and runs repository-local QA in /bits. Results are archived locally, not published to the production IB page.</description>
   <keepDependencies>false</keepDependencies>
   <properties>
     <jp.ikedam.jenkins.plugins.groovy__label__assignment.GroovyLabelAssignmentProperty plugin="groovy-label-assignment">
@@ -50,14 +50,8 @@
         </hudson.model.StringParameterDefinition>
         <hudson.model.StringParameterDefinition>
           <name>QA_TESTS</name>
-          <description>Comma-separated runTests.py --only categories; empty means all</description>
+          <description>Comma-separated local QA categories; empty means all CPU checks</description>
           <defaultValue>unit</defaultValue>
-          <trim>true</trim>
-        </hudson.model.StringParameterDefinition>
-        <hudson.model.StringParameterDefinition>
-          <name>CMS_BOT_REF</name>
-          <description>cms-bot commit, branch or tag</description>
-          <defaultValue>03bb4ba33d881a0263ca4a4fc9b71419bb908f9f</defaultValue>
           <trim>true</trim>
         </hudson.model.StringParameterDefinition>
         <hudson.model.StringParameterDefinition>
@@ -106,7 +100,7 @@ bash "$WORKSPACE/bits-ci-cms-scripts/jenkins/run-bits-qa.sh"
   </builders>
   <publishers>
     <hudson.tasks.ArtifactArchiver>
-      <artifacts>qa-metadata.properties,run.sh,CMSSW_*/unitTests*.log,CMSSW_*/unitTestResults.pkl,CMSSW_*/unitTestLogs.zip,CMSSW_*/chk*.log,CMSSW_*/dupDict*.log,CMSSW_*/testLogs/**,CMSSW_*/logs/**,CMSSW_*/codeRules/**,CMSSW_*/ReleaseProducts.list,CMSSW_*/dirSizeInfo.pkl,CMSSW_*/treeInfo-IBsrc.json,CMSSW_*/das_query/**,CMSSW_*/libchk.pkl,.bits-installed/**/*.relocate.log</artifacts>
+      <artifacts>qa-artifacts/**,CMSSW_*/tmp/*/src/*/*/test/*/testing.log,qa-metadata.properties,run.sh,CMSSW_*/unitTests*.log,CMSSW_*/unitTestResults.pkl,CMSSW_*/unitTestLogs.zip,CMSSW_*/chk*.log,CMSSW_*/dupDict*.log,CMSSW_*/testLogs/**,CMSSW_*/logs/**,CMSSW_*/codeRules/**,CMSSW_*/ReleaseProducts.list,CMSSW_*/dirSizeInfo.pkl,CMSSW_*/treeInfo-IBsrc.json,CMSSW_*/das_query/**,CMSSW_*/libchk.pkl,.bits-installed/**/*.relocate.log</artifacts>
       <allowEmptyArchive>true</allowEmptyArchive>
       <onlyIfSuccessful>false</onlyIfSuccessful>
       <fingerprint>false</fingerprint>
