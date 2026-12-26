@@ -105,6 +105,10 @@ export QA_ARTIFACT_DIR=/bits/qa-artifacts
 mkdir -p "$QA_ARTIFACT_DIR"
 cp /bits/qa-metadata.properties "$QA_ARTIFACT_DIR/"
 export PYTHONUNBUFFERED=1 LC_ALL=C
+# Runtime QA does not need the build-time defaults-release profile.
+# A nonempty revision skips its sourcing in the SCRAM init guard.
+export WORK_DIR=/bits
+export DEFAULTS_RELEASE_REVISION="${DEFAULTS_RELEASE_REVISION:-qa-local}"
 source /bits/cmsset_default.sh
 export SCRAM_ARCH="$ARCHITECTURE"
 scram -a "$SCRAM_ARCH" project "$RELEASE_FORMAT"
