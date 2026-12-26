@@ -27,5 +27,6 @@ mounts=(--bind "$host:/bits" --bind "$host/.qa-tmp:/tmp")
 gpu=()
 case ",$QA_TESTS," in *,gpu_unit,*) gpu+=(--nv);; *,rocm_unit,*) gpu+=(--rocm);; esac
 exec "$runtime" exec --cleanenv --contain --home "$host/.qa-home:/qa-home" --pwd /bits \
+  --env WORKSPACE=/bits --env WORKDIR=/bits \
   "${mounts[@]}" "${gpu[@]}" "$image" \
   /bin/bash /bits/bits-ci-cms-scripts/jenkins/run-bits-qa.sh --inside
