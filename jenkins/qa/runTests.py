@@ -468,7 +468,9 @@ class ReleaseTester(object):
     def runProjectInit(self, deps=None):
         print("runProjectInit> Going regenerate scram caches ... ")
         try:
-            cmd = "cd " + self.cmsswBuildDir + " && git cms-addpkg '*' && "
+            # The QA area needs only the public upstream source, never a personal fork.
+            cmd = "cd " + self.cmsswBuildDir + " && export GIT_TERMINAL_PROMPT=0 && "
+            cmd += "git cms-init --upstream-only --https --yes && git cms-addpkg '*' && "
             cmd += "if [ -d src/Geometry/TrackerSimData/data ]; then test \"$(realpath src/Geometry/TrackerSimData)\" = \"$PWD/src/Geometry/TrackerSimData\" && mv src/Geometry/TrackerSimData/data src/Geometry/TrackerSimData/data.backup; fi && "
             cmd += "scram build -r echo_CXX"
             return doCmd(cmd)[0]
