@@ -6,9 +6,11 @@ set -e -o pipefail
 : "${PACKAGE:?}"
 : "${ARCHITECTURE:?}"
 : "${PACKAGE_HASH:?}"
+: "${SYSTEM_EXTERNALS_HASH:?}"
 [[ "$PACKAGE" =~ ^CMSSW_[A-Za-z0-9_]+$ ]]
 [[ "$ARCHITECTURE" =~ ^[A-Za-z0-9_]+$ ]]
 [[ "$PACKAGE_HASH" =~ ^[a-f0-9]{40}$ ]]
+[[ "$SYSTEM_EXTERNALS_HASH" =~ ^[a-f0-9]{40}$ ]]
 export STORE_BUCKET="${STORE_BUCKET:-bitsrep}"
 export JOBS="${JOBS:-16}"
 export QA_TESTS="${QA_TESTS-unit}"
@@ -47,6 +49,13 @@ if [[ -n "${AWS_ACCESS_KEY_ID:-}" && -n "${AWS_SECRET_ACCESS_KEY:-}" ]] && ! pyt
   /bits/.qa-venv/bin/python -m pip install --disable-pip-version-check botocore
   installer_python=/bits/.qa-venv/bin/python
 fi
+# system-externals is deliberately excluded from the generated runtime closure.
+# Install it first, into the same /bits root, before relocating CMSSW.
+"$installer_python" /bits/bits-ci-cms-scripts/meta2mk.py \
+  --package system-externals --architecture "$ARCHITECTURE" --hash "$SYSTEM_EXTERNALS_HASH" \
+  --store "b3://$STORE_BUCKET" --outdir /bits
+make -C /bits -j1 SHELL=/bin/bash install
+
 "$installer_python" /bits/bits-ci-cms-scripts/meta2mk.py \
   --package "$PACKAGE" --architecture "$ARCHITECTURE" --hash "$PACKAGE_HASH" \
   --store "b3://$STORE_BUCKET" --outdir /bits
@@ -75,8 +84,8 @@ export RELEASE_FORMAT="${releases[0]##*/}"
 export EXPECTED_RELEASE_BASE="${releases[0]}"
 mkdir -p /bits/etc/scramrc
 printf 'CMSSW=$SCRAM_ARCH/cms/%s/%s\n' "$PACKAGE" "$RELEASE_FORMAT" > /bits/etc/scramrc/cmssw-bits.map
-printf 'PACKAGE=%s\nARCHITECTURE=%s\nPACKAGE_HASH=%s\nRELEASE_FORMAT=%s\n' \
-  "$PACKAGE" "$ARCHITECTURE" "$PACKAGE_HASH" "$RELEASE_FORMAT" > /bits/qa-metadata.properties
+printf 'PACKAGE=%s\nARCHITECTURE=%s\nPACKAGE_HASH=%s\nSYSTEM_EXTERNALS_HASH=%s\nRELEASE_FORMAT=%s\n' \
+  "$PACKAGE" "$ARCHITECTURE" "$PACKAGE_HASH" "$SYSTEM_EXTERNALS_HASH" "$RELEASE_FORMAT" > /bits/qa-metadata.properties
 
 # Existing QA setup will create a separate development area. Never use the
 # installed release as CMSSW_BASE: runTests.py removes the area's src tree.

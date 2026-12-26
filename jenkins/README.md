@@ -10,14 +10,16 @@ The job starts with a clean dedicated workspace. It checks out this repository
 and the complete CMS bot tree, uses the stock `docker_launcher.sh` (including
 its grid/proxy setup), and adds a bind mount of the entire workspace at
 `/bits`. Both make-based package installation and QA execute inside that
-container. The exact hash in the installed release's `.build-hash` is checked,
+container. The runner generates the system-externals Makefile and runs
+make serially before regenerating the Makefile for CMSSW and running make
+with JOBS (default 16). Both install into /bits. The exact hash in the installed release's `.build-hash` is checked,
 and SCRAM creates a separate writable development area under `/bits`.
 There is no SquashFS or OverlayFS requirement.
 
 ## First run
 
 Set `PACKAGE=CMSSW_20_1_X`, `ARCHITECTURE=el9_amd64_gcc14`, the full
-`PACKAGE_HASH`, and the correct `STORE_BUCKET`. Start with `QA_TESTS=unit`.
+`PACKAGE_HASH`, `SYSTEM_EXTERNALS_HASH`, and the correct `STORE_BUCKET`. Start with `QA_TESTS=unit`.
 The release name is derived from the installed package, not supplied by
 Jenkins. The runtime dependency closure must supply the SCRAM bootstrap
 files, as in the local BITS installation.
@@ -32,7 +34,11 @@ QA. Do not enable shell tracing during installation.
 
 After a successful build, run `upstream-qa-parameters.sh` (fetch it from this
 repository or copy its contents into an Execute shell step). It reads the
-existing `build-status.json` and creates `qa-parameters.properties`.
+existing `build-status.json` and creates `qa-parameters.properties` with both
+hashes. If the CMSSW status graph omits system-externals, supply its exact
+hash as `SYSTEM_EXTERNALS_HASH` or save a separate `bits status system-externals
+--json` report (using the same architecture/defaults/store options as the
+build) as `system-externals-status.json` in the workspace.
 Confirm that the hash in this status file matches the completed build and
 that the target and dependency closure are published to the selected bucket.
 Configure Parameterized Trigger on success to trigger `bits-qa` with

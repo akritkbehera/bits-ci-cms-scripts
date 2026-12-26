@@ -31,6 +31,12 @@
           <trim>true</trim>
         </hudson.model.StringParameterDefinition>
         <hudson.model.StringParameterDefinition>
+          <name>SYSTEM_EXTERNALS_HASH</name>
+          <description>Exact 40-character system-externals package hash (required)</description>
+          <defaultValue />
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
           <name>STORE_BUCKET</name>
           <description>CERN S3 bucket containing the package closure</description>
           <defaultValue>bitsrep</defaultValue>
